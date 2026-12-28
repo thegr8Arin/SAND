@@ -1,10 +1,20 @@
+<p align="center"><img src="docs/pet.png" width="145" alt="SAND waving"></p>
+
 # SAND
 
-A little desktop pet for macOS. Drag SAND to a corner of your screen, click to ask a question, or give him a task. He can perch on a window, tumble when it moves, or put on headphones when music starts.
+I’m Aryan. I started SAND as a hobby project because I wanted to see a tiny character walk across my Mac, jump on a browser icon and type a web address. Getting him to land in the right spot turned out to be only half the challenge. The other half was knowing when a page was ready for him to act.
+
+SAND lives on your desktop. Drag SAND to a corner of your screen, click to ask a question, or give him a task. He can perch on a window, tumble when it moves, or put on headphones when music starts.
 
 [**Download for Apple silicon**](https://github.com/thegr8Arin/SAND/releases/latest) · [Build from source](#build-from-source) · [Report a bug](https://github.com/thegr8Arin/SAND/issues)
 
 ![SAND perching on a simulated window, falling and getting back up](docs/motion.gif)
+
+### Desktop controls
+
+| Ask a question | Compose, voice and menu |
+| --- | --- |
+| <img src="docs/chat.png" width="302" alt="Ask SAND text field"> | <img src="docs/strip.png" width="122" alt="Pet controls"> |
 
 ## Install
 
@@ -59,6 +69,19 @@ Ask a question, or try a longer request such as “Open Netflix, choose my profi
 
 To uninstall, disconnect Gmail, remove any saved keys and turn off login launch in Settings. Quit the pet, remove its Accessibility grant and move SAND.app to Trash.
 
+## How I built it
+
+I wrote the app in Swift. My favorite part was making the character react to a moving window. When the ledge disappears, SAND drops, bounces and stands up again.
+
+| Area | Tools and techniques |
+| --- | --- |
+| Desktop UI | SwiftUI for the controls and settings, AppKit for transparent floating panels |
+| Animation | Core Animation timing, sprite sheets, gaze tracking and movement curves |
+| App control | macOS Accessibility, Core Graphics, hit testing and focus checks |
+| AI and audio | URLSession, streamed responses, Keychain and AVFoundation speech synthesis |
+| Testing | XCTest and a Python loopback server for simulated provider responses |
+| Packaging | Swift Package Manager, Bash, pkgbuild and productbuild |
+
 ## Build from source
 
 Use a recent Xcode with the macOS SDK, Swift Package Manager and Python 3. Open `Package.swift` in Xcode or run these commands on Apple silicon.
@@ -79,4 +102,3 @@ The test harness uses a loopback server with synthetic responses. No API credent
 Include the macOS version, browser, expected behavior and steps to reproduce when reporting a problem. Remove personal information and credentials from logs. Run the test harness before submitting a pull request.
 
 SAND’s original code and pet artwork are available under the [MIT License](LICENSE). The browser input adapter uses work from [OsmoDive](https://github.com/shreyvaughn/osmodive). See the [third-party licenses and notices](ThirdParty/OsmoDive).
-
