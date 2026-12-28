@@ -40,8 +40,16 @@ import Combine
       return
     }
     let session = DesktopTask(goal: request, profile: profile, app: origin)
-    session.next = action
     let step = try action.resolve(in: nil)
+    session.draft = DocumentDraft(request: request, destination: step)
+    guard action.action != "compose" || session.draft != nil else {
+      throw SandError(
+        "Name an app and ask for a new note or document so I can write without replacing anything.")
+    }
+    var first = action
+    if case .app = step, Intent.parse(request) == nil { first.more = true }
+    if step.url != nil && TaskPlanner.firstDestination(request) != nil { first.more = true }
+    session.next = first
     try offer(step, session: session)
   }
   private func offer(_ intent: Intent, session: DesktopTask) throws {
@@ -64,6 +72,11 @@ import Combine
       ? "SAND can share control labels from "
         + (intent.requiresWindow ? session.titleForScope : name) + " with "
         + session.profile.name + " to plan this task. No screenshots or field values." : nil
+    if let draft = session.draft {
+      sharing =
+        "Create a new document in " + draft.appName
+        + " and write the draft. Only your request goes to " + session.profile.name + "."
+    }
     choice = intent
     pet.react(.waiting, loop: true)
   }
@@ -145,10 +158,12 @@ import Combine
     {
       let session = DesktopTask(goal: request, profile: current, app: origin)
       session.next = SuggestedAction(action: "open", value: first.title, more: true)
+      session.draft = DocumentDraft(request: request, destination: first)
       lines[lines.count - 1].context = false
       do {
         try offer(first, session: session)
-        if AXIsProcessTrusted(), RunPolicy.starts(first, request: request, mode: mode),
+        if AXIsProcessTrusted(),
+          session.draft != nil || RunPolicy.starts(first, request: request, mode: mode),
           mode == "auto"
         {
           execute(first, start: .automatic)
@@ -327,6 +342,14 @@ import Combine
         runner.automaticallyOpen = start == .automatic || session?.approvedNavigation == true
         runner.continuingInPage = session != nil && sharing != nil
         runner.status = { self.progress = $0 }
+        var draftText: String?
+        if let draft = session?.draft, let profile = session?.profile {
+          progress = "Writing with " + profile.name
+          pet.react(.review, loop: true)
+          let key = try await KeyStore.key(profile)
+          draftText = try await draft.compose(profile: profile, key: key)
+          try Task.checkCancellation()
+        }
         switch intent {
         case .scroll(let direction):
           guard let session else { throw SandError("The request expired.") }
@@ -350,7 +373,8 @@ import Combine
           let result = try await runner.run(intent, animated: animated && monitor != nil)
           try Task.checkCancellation()
           switch result {
-          case .done(let message): say(message)
+          case .done(let message):
+            if session == nil || sharing == nil { say(message) }
           case .offerDirect(let reason):
             say(reason)
             choice = intent
@@ -367,7 +391,20 @@ import Combine
             throw SandError("Couldn’t confirm the new app. No labels were shared.")
           }
         }
-        if mayContinue, let session, sharing != nil {
+        if mayContinue, let draft = session?.draft, let draftText, let app = session?.app {
+          progress = "Writing in " + draft.appName
+          do {
+            try await draft.insert(draftText, in: app, pet: pet, animated: animated)
+          } catch {
+            if !Task.isCancelled { say(draftText) }
+            throw error
+          }
+          try Task.checkCancellation()
+          let result = "I wrote and verified the new document in " + draft.appName + "."
+          say(result)
+          agent = nil
+          sharing = nil
+        } else if mayContinue, let session, sharing != nil {
           if intent != .inspect { session.steps.append(intent.title) }
           let result = try await session.navigate(pet: pet, animated: animated) {
             self.progress = $0

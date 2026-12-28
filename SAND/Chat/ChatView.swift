@@ -53,14 +53,16 @@ struct ChatView: View {
             if let goal = state.agent?.goal {
               Text(goal).font(.callout).lineLimit(5).textSelection(.enabled)
             }
-            Toggle("Continue routine navigation", isOn: $state.navigateAutomatically).toggleStyle(
-              .switch
-            ).controlSize(.small)
-            Text(
-              state.navigateAutomatically
-                ? "Follow matching controls and wait for results in this task. Click or press a key to stop."
-                : "Review each action before it runs."
-            ).font(.caption)
+            if state.agent?.draft == nil {
+              Toggle("Continue routine navigation", isOn: $state.navigateAutomatically).toggleStyle(
+                .switch
+              ).controlSize(.small)
+              Text(
+                state.navigateAutomatically
+                  ? "Follow matching controls and wait for results in this task. Click or press a key to stop."
+                  : "Review each action before it runs."
+              ).font(.caption)
+            }
             Text(sharing).font(.caption).foregroundStyle(.secondary)
           }
           if !trusted && !intent.requiresShortcutApproval {
@@ -83,14 +85,16 @@ struct ChatView: View {
               state.fallback || !trusted
               || !UserDefaults.standard.bool(forKey: "animated")
             Button(
-              needsPlanner
-                ? "Allow for this task"
-                : state.sharing != nil
-                  ? (state.navigateAutomatically ? "Run task & share" : "Approve & share")
-                  : state.agent != nil
-                    ? "Approve"
-                    : intent.requiresShortcutApproval
-                      ? "Run shortcut" : direct ? "Open directly" : "Go ahead"
+              state.agent?.draft != nil
+                ? "Create & write"
+                : needsPlanner
+                  ? "Allow for this task"
+                  : state.sharing != nil
+                    ? (state.navigateAutomatically ? "Run task & share" : "Approve & share")
+                    : state.agent != nil
+                      ? "Approve"
+                      : intent.requiresShortcutApproval
+                        ? "Run shortcut" : direct ? "Open directly" : "Go ahead"
             ) { state.execute(intent, direct: direct) }
             .buttonStyle(.borderedProminent).disabled(
               (intent.requiresWindow || state.sharing != nil) && !trusted)

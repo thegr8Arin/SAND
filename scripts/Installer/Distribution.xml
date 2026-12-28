@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>SAND</title>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64"/>
+    <domains enable_localSystem="true" enable_currentUserHome="false" enable_anywhere="false"/>
+    <volume-check>
+        <allowed-os-versions>
+            <os-version min="@MIN_OS@"/>
+        </allowed-os-versions>
+    </volume-check>
+
+    <background file="Sidebar.tiff" mime-type="image/tiff" alignment="bottomleft" scaling="none"/>
+    <background-darkAqua file="Sidebar.tiff" mime-type="image/tiff" alignment="bottomleft" scaling="none"/>
+    <welcome file="Welcome.rtf" mime-type="text/rtf"/>
+    <conclusion file="Finish.rtf" mime-type="text/rtf"/>
+
+    <choices-outline>
+        <line choice="sand"/>
+    </choices-outline>
+    <choice id="sand" title="SAND" visible="false">
+        <pkg-ref id="@APP_ID@.installer"/>
+    </choice>
+    <pkg-ref id="@APP_ID@.installer">
+        <must-close><app id="@APP_ID@"/></must-close>
+    </pkg-ref>
+    <pkg-ref id="@APP_ID@.installer" version="@VERSION@" onConclusion="none">#payload.pkg</pkg-ref>
+</installer-gui-script>

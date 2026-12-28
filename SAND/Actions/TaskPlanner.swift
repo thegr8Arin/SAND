@@ -15,7 +15,8 @@ enum TaskPlanner {
     return canSuggest(request)
       && [
         "do ", "task ", "open ", "launch ", "go to ", "bring ", "take ", "find ", "get ", "show ",
-        "pull up ", "start ", "search ", "look up ", "switch ", "visit ",
+        "pull up ", "start ", "create ", "add ", "click ", "select ", "press ", "scroll ", "type ",
+        "navigate ", "move ", "search ", "look up ", "switch ", "visit ",
       ].contains { input.hasPrefix($0) }
       && !input.contains("@")
   }

@@ -116,7 +116,7 @@ struct ControlSnapshot: @unchecked Sendable {
       && !categories.isDisjoint(with: ["people", "genres", "actors", "artists"])
   }
 
-  private static func privateField(_ element: AXUIElement, role: String) -> Bool {
+  static func privateField(_ element: AXUIElement, role: String) -> Bool {
     guard ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"].contains(role) else {
       return false
     }
@@ -163,7 +163,10 @@ struct ControlSnapshot: @unchecked Sendable {
       (["AXTextField", "AXComboBox"].contains(role) && identifier.lowercased().contains("search"))
       || role == "AXSearchField"
       || AX.get(element, kAXSubroleAttribute) as? String == "AXSearchField"
-    guard let label = name(element, role) ?? (search ? "Search" : nil), !isPrivate(label) else {
+    guard
+      let label = name(element, role)
+        ?? (search ? "Search" : role == "AXTextArea" ? "Text editor" : nil), !isPrivate(label)
+    else {
       return nil
     }
     var control = VisibleControl(element: element, label: label, role: role, box: box)
@@ -242,7 +245,9 @@ struct ControlSnapshot: @unchecked Sendable {
         }
         continue
       }
-      if ["AXStaticText", "AXImage", "AXScrollBar", "AXMenuBar", "AXToolbar"].contains(role) {
+      if ["AXStaticText", "AXImage", "AXScrollBar", "AXMenuBar"].contains(role)
+        || (web && role == "AXToolbar")
+      {
         continue
       }
       if queue.count < 1700, let children = AX.get(node, kAXChildrenAttribute) as? [AXUIElement] {

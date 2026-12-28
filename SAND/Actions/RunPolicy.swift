@@ -31,11 +31,12 @@ enum RunPolicy {
 
   static func canObserve(_ bundle: String) -> Bool {
     let id = bundle.lowercased()
-    return !id.isEmpty
+    return !id.isEmpty && id != Bundle.main.bundleIdentifier?.lowercased()
       && ![
         "terminal", "iterm", "keychain", "password", "systempreferences", "systemsettings",
         "wallet",
-        "io.github.thegr8arin.sand", "scripteditor", "authenticator", "bitwarden", "1password", "xcode",
+        "io.github.thegr8arin.sand", "scripteditor", "authenticator", "bitwarden", "1password",
+        "xcode",
         "vscode", "cursor", "warp", "com.apple.securityagent", "com.apple.coreauthui",
         "com.apple.installer", "com.apple.shortcuts", "automator", "ghostty",
       ].contains(where: id.contains)

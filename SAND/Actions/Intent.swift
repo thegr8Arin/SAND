@@ -219,7 +219,7 @@ enum AppCatalog {
       for url in entries where url.pathExtension == "app" {
         let name = url.deletingPathExtension().lastPathComponent
         guard name.lowercased() == item, let id = Bundle(url: url)?.bundleIdentifier,
-          id != "io.github.thegr8arin.SAND"
+          id != "io.github.thegr8arin.SAND", id != Bundle.main.bundleIdentifier
         else { continue }
         matches[id] = name
       }

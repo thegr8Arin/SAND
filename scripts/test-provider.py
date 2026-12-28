@@ -14,7 +14,12 @@ class Stub(BaseHTTPRequestHandler):
         if self.path != "/v1/chat/completions" or self.headers.get("Authorization"):
             self.send_error(400)
             return
-        if model == "navigation":
+        if model == "writer":
+            if prompt != "open notes add a new note and write a poetry" or "controls" in prompt:
+                self.send_error(400)
+                return
+            chunks = ["Streetlight", "\nThe last bus hums", "\nthrough sleeping rain."]
+        elif model == "navigation":
             task = json.loads(prompt)
             controls = json.loads(task["controls"])
             if any(item["name"] == "Delete" for item in controls):

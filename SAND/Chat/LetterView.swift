@@ -145,8 +145,17 @@ struct GmailSettings: View {
   @ObservedObject var gmail: Gmail
   var body: some View {
     Form {
-      Section("Gmail") {
-        Label(gmail.account ?? "Send from SAND", systemImage: "envelope")
+      Section {
+        HStack(spacing: 12) {
+          Image(systemName: "envelope.fill").font(.title3)
+            .foregroundStyle(Color.sandInk).frame(width: 40, height: 40)
+            .background(Color.sandYellow, in: RoundedRectangle(cornerRadius: 11))
+          VStack(alignment: .leading, spacing: 3) {
+            Text(gmail.account ?? "Send from SAND").font(.headline)
+            Text(gmail.account == nil ? "Optional Google connection" : "Connected for this session")
+              .font(.callout).foregroundStyle(.secondary)
+          }
+        }.padding(.vertical, 3)
         Text(
           "No setup is needed to open a draft in Gmail. To send from SAND after review, sign in with a Google OAuth desktop client. SAND requests your email address and permission to send. It cannot read your inbox."
         ).font(.callout)

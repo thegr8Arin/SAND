@@ -97,6 +97,7 @@ final class BubblePanel: NSPanel {
         self, selector: #selector(stop), name: name, object: nil)
     }
     pet.reveal()
+    AppUpdates.shared.start(state: state)
     if CommandLine.arguments.contains("--permissions") { showGuide() }
   }
   func applicationWillTerminate(_ notification: Notification) {
@@ -171,6 +172,7 @@ final class BubblePanel: NSPanel {
       menu.addItem(.separator())
       if !state.working { add("Permission guide…", #selector(showGuide)) }
       add("Settings…", #selector(settings))
+      if AppUpdates.shared.available { add("Check for Updates…", #selector(checkForUpdates)) }
     }
     add("Quit SAND", #selector(quit))
   }
@@ -186,6 +188,7 @@ final class BubblePanel: NSPanel {
     if let guide { positionGuide(guide) }
   }
   @objc func stop() { state.cancel() }
+  @objc func checkForUpdates() { AppUpdates.shared.check() }
   @objc func quit() {
     stop()
     NSApp.terminate(nil)

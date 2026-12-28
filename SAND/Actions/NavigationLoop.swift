@@ -307,6 +307,11 @@ extension DesktopTask {
         guard let step = try? decision.resolve(in: scan) else {
           throw NavigationPause("I can’t identify a unique control. Choose it yourself and resume.")
         }
+        if case .app(_, let id) = step, app?.bundleIdentifier == id {
+          throw NavigationPause(
+            "The app is already open. I couldn’t find the next control. Bring it into view and resume."
+          )
+        }
         if lastApplied == key + "#" + step.title {
           throw NavigationPause(
             "The last step had no visible effect. I stopped before repeating it.")

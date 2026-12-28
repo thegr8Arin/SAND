@@ -7,7 +7,9 @@ extension TaskPlanner {
     let input = Intent.clean(request)
     guard canSuggest(request), !input.contains("@"), input.count <= 1600,
       let boundary = input.range(
-        of: #"(?i)(?:[,.]\s+|\s+(?:and then|then|and)\s+)(?=\S)"#, options: .regularExpression),
+        of:
+          #"(?i)(?:[,;]\s*|\.\s+|\s+(?:and then|then|and)\s+|\s+(?=(?:add|make|create|compose|write|type|click|press|choose|select|tap|find|search|play|use|switch|scroll|go to)\s))(?=\S)"#,
+        options: .regularExpression),
       let step = Intent.single(String(input[..<boundary.lowerBound]))
     else { return nil }
     switch step {
