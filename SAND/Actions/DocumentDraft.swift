@@ -25,8 +25,7 @@ struct DocumentDraft: Equatable {
           #"\b(?:write|compose|draft|type|jot down|put|fill|summari[sz]e|generate|make a list)\b"#,
         options: .regularExpression) != nil,
       words.range(
-        of:
-          #"\b(?:(?:new|blank|fresh) (?:text )?(?:note|document|file|page)|(?:make|create|add|start) (?:a )?(?:note|document)|write (?:a )?note|(?:write|compose|draft) (?:me )?(?:a |an |some )?(?:poem|poetry|story|essay|paragraph|letter|list|outline|haiku|article|summary|plan))\b"#,
+        of: #"\b(?:new|blank|fresh|make|create|add|write|compose|draft)\b"#,
         options: .regularExpression) != nil
     else { return nil }
     instruction = request
@@ -82,7 +81,7 @@ struct DocumentDraft: Equatable {
         guard
           (TargetLocator.get(item, kAXMenuItemCmdCharAttribute) as? String)?.lowercased() == "n",
           let modifiers = TargetLocator.get(item, kAXMenuItemCmdModifiersAttribute) as? NSNumber,
-          modifiers.intValue == 0, TargetLocator.get(item, kAXEnabledAttribute) as? Bool == true,
+          modifiers.intValue == 0,
           let name = TargetLocator.get(item, kAXTitleAttribute) as? String,
           isNewDocument(name)
         else { continue }
@@ -92,8 +91,35 @@ struct DocumentDraft: Equatable {
     return nil
   }
 
-  static func isBlank(_ value: String?) -> Bool {
-    value == "" || value == "\n" || value == "\r\n"
+  static func isBlank(_ value: String?, count: Int? = nil) -> Bool {
+    guard (count ?? 0) <= 2 else { return false }
+    guard let value else { return count == 0 }
+    return value == "" || value == "\n" || value == "\r\n"
+  }
+
+  private static func characterCount(_ element: AXUIElement) -> Int? {
+    (TargetLocator.get(element, kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue
+  }
+
+  // A rich text editor may omit AXValue for an empty string or expose text only by range.
+  private static func content(_ element: AXUIElement) -> String? {
+    let count = characterCount(element)
+    if let value = TargetLocator.get(element, kAXValueAttribute) as? String,
+      !value.isEmpty || count == nil || count == 0
+    {
+      return value
+    }
+    guard let count, count >= 0, count <= 32000 else { return nil }
+    if count == 0 { return "" }
+    var range = CFRange(location: 0, length: count)
+    guard let parameter = AXValueCreate(.cfRange, &range) else { return nil }
+    var result: CFTypeRef?
+    guard
+      AXUIElementCopyParameterizedAttributeValue(
+        element,
+        kAXStringForRangeParameterizedAttribute as CFString, parameter, &result) == .success
+    else { return nil }
+    return result as? String
   }
 
   @MainActor func insert(
@@ -121,26 +147,39 @@ struct DocumentDraft: Equatable {
       throw SandError("I couldn't verify a New document command in \(appName). Here's the draft.")
     }
     try active()
-    let result = AXUIElementPerformAction(command, kAXPressAction as CFString)
-    if result == .actionUnsupported || result == .notImplemented {
-      try BrowserInput.press(45, pid: pid, command: true)
-    } else if result != .success {
-      throw SandError(
-        "I couldn’t confirm that \(appName) created a new document. Here’s the draft.")
+    // Some editors disable New while the current, untitled document is still empty.
+    // Only reuse that state if the focused editor independently proves it is empty.
+    if TargetLocator.get(command, kAXEnabledAttribute) as? Bool == true {
+      let result = AXUIElementPerformAction(command, kAXPressAction as CFString)
+      if result == .actionUnsupported || result == .notImplemented {
+        try BrowserInput.press(45, pid: pid, command: true)
+      } else if result != .success {
+        throw SandError("I couldn’t confirm creation. Check the document before retrying.")
+      }
     }
     func focused() -> AXUIElement? { TargetLocator.child(root, kAXFocusedUIElementAttribute) }
-    func value(_ element: AXUIElement) -> String? {
-      TargetLocator.get(element, kAXValueAttribute) as? String
-    }
+    var issue = "The editor never received focus."
     func blankEditor() -> AXUIElement? {
       guard let element = focused(),
         TargetLocator.get(element, kAXRoleAttribute) as? String == "AXTextArea",
-        !ControlSnapshot.privateField(element, role: "AXTextArea"),
-        TargetLocator.get(element, kAXEnabledAttribute) as? Bool != false,
-        (TargetLocator.get(element, kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue ?? 0
-          <= 2,
-        Self.isBlank(value(element)), let box = TargetLocator.rect(element), box.height > 36
-      else { return nil }
+        !ControlSnapshot.privateField(element, role: "AXTextArea")
+      else {
+        issue = "I didn’t find a focused text editor."
+        return nil
+      }
+      guard TargetLocator.get(element, kAXEnabledAttribute) as? Bool != false,
+        TargetLocator.rect(element) != nil
+      else {
+        issue = "The text editor isn't available for writing."
+        return nil
+      }
+      let count = Self.characterCount(element)
+      guard (count ?? 0) <= 2, Self.isBlank(Self.content(element), count: count) else {
+        issue =
+          count == nil
+          ? "The editor didn’t report whether it was empty." : "The editor already contains text."
+        return nil
+      }
       return element
     }
     var editor: AXUIElement?
@@ -153,7 +192,7 @@ struct DocumentDraft: Equatable {
     }
     guard let editor, let window = TargetLocator.child(root, kAXFocusedWindowAttribute),
       let box = TargetLocator.rect(editor)
-    else { throw SandError("I couldn’t verify a blank document in \(appName). Here’s the draft.") }
+    else { throw SandError("\(issue) I kept the draft in chat.") }
     let point = ActionRunner(pet).location(box)
     if animated {
       let side = CGPoint(x: point.x + box.width * 0.38, y: point.y - pet.frame.height / 2)
@@ -184,7 +223,14 @@ struct DocumentDraft: Equatable {
       var remaining = text[...]
       while !remaining.isEmpty {
         try checkFocus()
-        guard let current = value(editor), current == prefix || current == prefix + "\n" else {
+        for _ in 0..<5 {
+          let current = Self.content(editor)
+          if current == prefix || current == prefix + "\n" { break }
+          try await Task.sleep(for: .milliseconds(45))
+          try checkFocus()
+        }
+        guard let current = Self.content(editor), current == prefix || current == prefix + "\n"
+        else {
           throw SandError("The document changed. I stopped before typing further.")
         }
         let part = remaining.prefix(6).prefix { $0 != "\n" }
@@ -203,7 +249,7 @@ struct DocumentDraft: Equatable {
     for _ in 0..<12 {
       try await Task.sleep(for: .milliseconds(90))
       try checkFocus()
-      if let written = value(editor), written == text || written == text + "\n" { return }
+      if let written = Self.content(editor), written == text || written == text + "\n" { return }
     }
     throw SandError(
       "I tried inserting the draft, but couldn’t verify the result. Check the document before retrying."

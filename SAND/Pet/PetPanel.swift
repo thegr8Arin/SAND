@@ -85,6 +85,7 @@ final class PetSurface: NSView {
     setRate(moving: true)
   }
   private var onArrival: Reaction?
+  let badge = TaskBadge()
   var busy = false { didSet { if busy { interacted() } } }
   func interacted() {
     lastTouch = CACurrentMediaTime()
@@ -265,6 +266,7 @@ final class PetSurface: NSView {
     clock?.invalidate()
     clock = nil
     controls.orderOut(nil)
+    badge.orderOut(nil)
     orderOut(nil)
   }
   func react(_ next: Pose, loop: Bool = false) {
@@ -368,6 +370,7 @@ final class PetSurface: NSView {
     let pointer = NSEvent.mouseLocation
     // Keep the title bar usable when sitting on a window. Hovering the pet
     // reveals the strip again, including the gap between the two panels.
+    if badge.isVisible { badge.follow(self) }
     if !busy && controls.isVisible {
       let near = frame.union(controls.frame).insetBy(dx: -20, dy: -20).contains(pointer)
       let resting = surface.reaction != nil || travel != nil

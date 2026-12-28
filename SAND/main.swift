@@ -61,6 +61,14 @@ final class BubblePanel: NSPanel {
       UserDefaults.standard.set(on, forKey: "readAloud")
       if on { self?.readReply() } else { self?.speaker.stopSpeaking(at: .immediate) }
     }
+    Publishers.CombineLatest3(state.$working, state.$performing, state.$progress)
+      .sink { [weak self] working, performing, progress in
+        guard let self else { return }
+        let detail = progress.components(separatedBy: " · ").last ?? ""
+        let message = !performing || detail.isEmpty || detail == "Planning" || detail == "Starting"
+          ? "Thinking…" : detail + "…"
+        self.pet.badge.show(working ? message : "", above: self.pet)
+      }.store(in: &subscriptions)
     state.$working.dropFirst().sink { [weak self] active in
       if active {
         self?.speaker.stopSpeaking(at: .immediate)

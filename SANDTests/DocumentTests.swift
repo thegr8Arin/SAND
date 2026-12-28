@@ -47,6 +47,9 @@ final class DocumentTests: XCTestCase {
     XCTAssertTrue(DocumentDraft.isBlank("\n"))
     XCTAssertFalse(DocumentDraft.isBlank("My work"))
     XCTAssertFalse(DocumentDraft.isBlank(nil))
+    XCTAssertTrue(DocumentDraft.isBlank(nil, count: 0))
+    XCTAssertFalse(DocumentDraft.isBlank(nil, count: 5))
+    XCTAssertFalse(DocumentDraft.isBlank("", count: 10))
     XCTAssertThrowsError(try DocumentDraft.validated("\u{1B}"))
     XCTAssertThrowsError(try DocumentDraft.validated("   "))
   }

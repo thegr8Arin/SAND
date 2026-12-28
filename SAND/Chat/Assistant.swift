@@ -396,8 +396,8 @@ import Combine
           do {
             try await draft.insert(draftText, in: app, pet: pet, animated: animated)
           } catch {
-            if !Task.isCancelled { say(draftText) }
-            throw error
+            try Task.checkCancellation()
+            throw SandError(error.localizedDescription + "\n\n" + draftText)
           }
           try Task.checkCancellation()
           let result = "I wrote and verified the new document in " + draft.appName + "."

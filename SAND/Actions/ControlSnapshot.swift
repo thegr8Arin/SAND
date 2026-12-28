@@ -6,6 +6,8 @@ struct VisibleControl: @unchecked Sendable {
   let role: String
   let box: CGRect
   var search = false
+  var focused = false
+  var empty: Bool?
   // Only for local revalidation. Never include link URLs in the model payload.
   var destination: URL?
   var writable: Bool {
@@ -170,6 +172,12 @@ struct ControlSnapshot: @unchecked Sendable {
       return nil
     }
     var control = VisibleControl(element: element, label: label, role: role, box: box)
+    if control.writable {
+      control.focused = AX.get(element, kAXFocusedAttribute) as? Bool == true
+      if let length = AX.get(element, kAXNumberOfCharactersAttribute) as? NSNumber {
+        control.empty = length.intValue == 0
+      }
+    }
     if role == "AXLink" {
       let href = AX.get(element, kAXURLAttribute)
       control.destination = (href as? URL) ?? (href as? String).flatMap { URL(string: $0) }
@@ -254,12 +262,58 @@ struct ControlSnapshot: @unchecked Sendable {
         queue.append(contentsOf: children.prefix(min(160, 1700 - queue.count)))
       }
     }
+    if !web {
+      let menu = applicationCommands(ax)
+      if let focused = AX.child(ax, kAXFocusedUIElementAttribute), let field = read(focused),
+        field.writable, !items.contains(where: { CFEqual($0.element, focused) })
+      {
+        items.insert(field, at: 0)
+      }
+      items += menu
+    }
     return .init(
       pid: pid, window: window, controls: items, document: doc, seekPosition: seekPosition)
   }
+  // Inspect only first-level command titles. Skip recents, document lists and submenus.
+  static func applicationCommands(_ app: AXUIElement) -> [VisibleControl] {
+    guard let bar = AX.child(app, kAXMenuBarAttribute) else { return [] }
+    func children(_ item: AXUIElement) -> [AXUIElement] {
+      AX.get(item, kAXChildrenAttribute) as? [AXUIElement] ?? []
+    }
+    let deadline = CACurrentMediaTime() + 0.55
+    var entries = [VisibleControl]()
+    for heading in children(bar).dropFirst(2).prefix(10) {
+      guard let title = name(heading, "AXMenuBarItem"),
+        !["Window", "Help", "History", "Bookmarks", "Recent", "Profiles"].contains(title),
+        let box = AX.rect(heading), let menu = children(heading).first
+      else { continue }
+      for item in children(menu).prefix(40) {
+        if Task.isCancelled || entries.count >= 64 || CACurrentMediaTime() > deadline {
+          return entries
+        }
+        guard AX.get(item, kAXRoleAttribute) as? String == "AXMenuItem",
+          let command = name(item, "AXMenuItem"), SuggestedAction.safe(command),
+          !isPrivate(command),
+          AX.get(item, kAXEnabledAttribute) as? Bool == true, children(item).isEmpty
+        else { continue }
+        entries.append(
+          VisibleControl(
+            element: item, label: title + " → " + command,
+            role: "AXMenuItem", box: box))
+      }
+    }
+    return entries
+  }
+
   var summary: String {
     let objects = labels.filter { SuggestedAction.safe($0.label) }.map {
-      ["id": String($0.id), "role": $0.search ? "search field" : $0.role, "name": $0.label]
+      let item = controls[$0.id]
+      var info = [
+        "id": String($0.id), "role": $0.search ? "search field" : $0.role, "name": $0.label,
+      ]
+      if item.focused { info["focused"] = "yes" }
+      if let empty = item.empty { info["empty"] = empty ? "yes" : "no" }
+      return info
     }
     return String(
       decoding: (try? JSONSerialization.data(withJSONObject: objects, options: .sortedKeys))
@@ -283,6 +337,16 @@ struct ControlSnapshot: @unchecked Sendable {
   }
   func check(_ item: VisibleControl) throws {
     try validate()
+    if item.role == "AXMenuItem" {
+      let matches = Self.applicationCommands(AXUIElementCreateApplication(pid)).filter {
+        $0.label == item.label
+      }
+      guard matches.count == 1, let entry = matches.first, CFEqual(entry.element, item.element)
+      else {
+        throw NavigationPause("The menu changed. I’ll check again.", .stale)
+      }
+      return
+    }
     guard let actual = Self.read(item.element), actual.role == item.role,
       actual.label == item.label, actual.destination == item.destination,
       actual.search == item.search, abs(actual.box.midX - item.box.midX) < 4,

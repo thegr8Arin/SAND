@@ -48,6 +48,7 @@ extension DesktopTask {
     } else if input == nil {
       let name = NavigationGoal.words(item.label)
       pressed.insert(name)
+      if item.role == "AXMenuItem" && scan.document == nil { scopeWindow = nil }
       if let profile = navigation.profile, navigation.isProfile(name) { pressed.insert(profile) }
       if navigation.wantsPlayback
         && (navigation.episodeLink(scan.labels[id]) || navigation.isPlay(name)
@@ -98,6 +99,14 @@ extension DesktopTask {
     guard case .control(let id, _, _) = step else { return false }
     let item = scan.controls[id]
     let label = scan.labels[id]
+    if item.role == "AXMenuItem" {
+      let command = NavigationGoal.words(item.label.components(separatedBy: " → ").last ?? "")
+      return allowsSharing && decision.action == "press" && !pressed.contains(label.normalized)
+        && command.range(
+          of: #"^(show |view |zoom |find |go to |next |previous )"#, options: .regularExpression)
+          != nil
+        && navigation.terms.contains(" " + command + " ")
+    }
     guard relevantPlay(item, on: scan) else { return false }
     if navigation.episodeLink(label) {
       guard openedTitle, !playbackRequested, item.destination != nil,
@@ -159,6 +168,7 @@ extension DesktopTask {
     var plans = 0
     var timeline: (url: URL?, value: Double)?
     var lastStatus = ""
+    var obstacle = "No matching controls became available."
     func report(_ status: String) {
       let value = "Step \(steps.count + 1) · " + status
       if lastStatus != value {
@@ -176,7 +186,9 @@ extension DesktopTask {
       try await driver.sleep(driver.now() - transition < 3 ? 240 : 480)
       try Task.checkCancellation()
       if driver.now() >= min(taskEnd, transition + 22) {
-        throw NavigationPause("I couldn’t verify the next step in time. Check the page and resume.")
+        throw NavigationPause(
+          "I ran out of time verifying step \(steps.count + 1) in \(titleForScope). \(obstacle) Check the window and resume."
+        )
       }
       do {
         let scan = try await driver.observe()
@@ -233,8 +245,10 @@ extension DesktopTask {
           waiting()
           continue
         }
-        var decision = localDecision(scan)
-        if decision == nil, let result = localCompletion(scan, elapsed: elapsed, stable: stable) {
+        var decision = feedback.isEmpty ? localDecision(scan) : nil
+        if feedback.isEmpty, decision == nil,
+          let result = localCompletion(scan, elapsed: elapsed, stable: stable)
+        {
           try driver.validate(scan)
           return .finished(result)
         }
@@ -262,7 +276,7 @@ extension DesktopTask {
           let grace: Double =
             !allowsSharing && expecting
             ? 12 : (openedTitle || hoveredCard != nil ? 6 : (expecting ? 4 : 1.5))
-          if elapsed < grace || (unchangedSinceWait == key && elapsed < 18) {
+          if (elapsed < grace && feedback.isEmpty) || (unchangedSinceWait == key && elapsed < 18) {
             waiting()
             continue
           }
@@ -274,7 +288,7 @@ extension DesktopTask {
             throw NavigationPause(
               "I couldn’t find a reliable next step. Check the page and resume.")
           }
-          report("Planning")
+          report(feedback.isEmpty ? "Planning" : "Trying again")
           plans += 1
           do { decision = try await driver.propose() } catch let pause as NavigationPause {
             throw pause
@@ -304,18 +318,29 @@ extension DesktopTask {
           continue
         default: break
         }
+        func retryPlan(_ message: String) -> Bool {
+          guard allowsSharing, plans < 4 else { return false }
+          obstacle = message
+          feedback = message + " Inspect the current controls and choose a different action."
+          driver.record("Refreshing controls for another approach")
+          return true
+        }
         guard let step = try? decision.resolve(in: scan) else {
+          if retryPlan("Invalid, ambiguous or restricted target.") { continue }
           throw NavigationPause("I can’t identify a unique control. Choose it yourself and resume.")
         }
         if case .app(_, let id) = step, app?.bundleIdentifier == id {
-          throw NavigationPause(
-            "The app is already open. I couldn’t find the next control. Bring it into view and resume."
-          )
+          if retryPlan("The requested app is already open.") { continue }
+          throw NavigationPause("The app is open. I couldn’t find the next control.")
         }
         if lastApplied == key + "#" + step.title {
+          if retryPlan("The previous action is already complete or had no visible effect.") {
+            continue
+          }
           throw NavigationPause(
             "The last step had no visible effect. I stopped before repeating it.")
         }
+        feedback = ""
         next = decision
         guard automaticStep(step, decision: decision, scan: scan) else { return .review(step) }
         report(
@@ -338,11 +363,14 @@ extension DesktopTask {
       } catch let pause as NavigationPause where pause.reason != .blocked {
         // Only observation and pre-input checks emit these transient errors.
         // Focus loss, private fields and partial input must never land here.
+        obstacle = pause.explanation
         fingerprint = nil
         waiting()
       }
     }
-    throw SandError("I stopped at the task limit. Ask for the remaining steps separately.")
+    throw SandError(
+      "I stopped after \(steps.count) steps in \(titleForScope). I reached the time or step limit before I could verify the goal. \(obstacle)"
+    )
   }
 
   private func localCompletion(_ scan: ControlSnapshot, elapsed: Double, stable: Double) -> String?

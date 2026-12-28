@@ -85,11 +85,11 @@ Start with a question like “Why does the Moon look bigger near the horizon?”
 
 > Open Netflix, choose my profile River, search for Bluebird and play it.
 
-Replace the profile and title with your own. SAND checks the active window after each step. A sign-in screen, two similar results or an app that hides its controls can interrupt a task. Shortcuts and destinations proposed by AI still require review.
+Replace the profile and title with your own. The small label above SAND shows when he’s thinking, checking controls, trying again or typing. SAND checks the active window after each step. In native apps he can inspect toolbar controls, menu commands and whether a field is focused or empty. If a target disappears or the provider repeats a step, SAND can request a different approach. He stops at a time or step limit and avoids retrying an uncertain write. A sign-in screen, two similar results or an app that hides its controls can interrupt a task. Shortcuts and destinations proposed by AI still require review.
 
 **What leaves your Mac**
 
-Chat sends your messages to the provider you choose. For navigation, **Allow for this task** lets SAND share the request, progress, search terms and filtered control labels. Labels can contain personal information. Leave **Let … plan from control labels** off in Actions to decide each time. SAND excludes screenshots and form values from the navigation request.
+Chat sends your messages to the provider you choose. For navigation, **Allow for this task** lets SAND share the request, progress, search terms and filtered control labels, menu names and focus or empty states. Labels can contain personal information. Leave **Let … plan from control labels** off in Actions to decide each time. SAND excludes screenshots and form values from the navigation request.
 
 ### Three more things to try
 
@@ -99,7 +99,7 @@ Chat sends your messages to the provider you choose. For navigation, **Allow for
 
 ## Updates
 
-Starting with **0.5.0**, the packaged app checks the latest GitHub release about every six hours while it’s running. Choose **Install Update** to download, verify and restart SAND, or postpone the update. You can also choose **Check for Updates** from the menu or turn automatic checks off under **Settings → General**. macOS may ask for permission to replace the app.
+Starting with **0.5.1**, the packaged app checks the latest GitHub release about every six hours while it’s running. Choose **Install Update** to download, verify and restart SAND, or postpone the update. You can also choose **Check for Updates** from the menu or turn automatic checks off under **Settings → General**. macOS may ask for permission to replace the app.
 
 If you have an older build, install this release manually once. Future updates use [Sparkle](https://sparkle-project.org/) to check the signatures of both the release feed and the app archive. These update signatures are separate from Apple notarization.
 
